@@ -5,6 +5,19 @@ dialects, accelerator targeting and workload optimization. **Chapters** explain,
 drive every stage of a flow yourself in the shell: import a PyTorch model, lower it through MLIR's dialects, compile
 it for CPU and GPU targets and for a custom RISC-V coprocessor, and run it.
 
+The course treats MLIR as the standard most ML compilers are now built on, and also looks at where it falls short:
+
+- **leveraging parametrics during optimization:** shapes, tile sizes and placements that should stay symbolic
+  become constants early
+- **leveraging control flow during optimization:** structured transformations stop at branches and loops
+- **lowering to asynchronous interaction graphs:** concurrent engines, queues and messages are encoded in sequential
+  programs with tokens and waits
+- **keeping agents and humans in the loop at every step:** inspecting and explaining decisions, steering them,
+  agent-driven search, and review before acceptance
+
+Chapters where these show up end with an **MLIR shortcomings** section: 1.3, 2.2, 2.3, 2.4, 3.2, 3.3, 4.1, 4.2 and
+4.3.
+
 The running example of sections III and IV is an asynchronous matrix coprocessor to which long-latency operations
 such as matmul are delegated, with transfers between main memory and coprocessor matrix registers and
 register-to-register operations.

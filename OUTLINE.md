@@ -3,6 +3,14 @@ select long-latency operations like matmul should be delegated. Transfer
 instructions between main memory and coprocessor matrix registers should
 be included as well as register to register ops. 
 
+During this course we will explore not only MLIR as the standard on
+which most ML compilers are built, but also the shortcomings of MLIR:
+
+- leveraging parametrics during optimization
+- leveraging control flow during optimization
+- lowering to asynchronous interaction graphs
+- keeping agents and humans completely "in the loop" at every step
+
 I. Conceptual Intro
 
 Compiler frameworks + families
