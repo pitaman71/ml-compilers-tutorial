@@ -1,0 +1,80 @@
+# Machine model for the accel matrix coprocessor. Single source of truth for encodings,
+# resources and costs; gen_accel.py derives the LLVM and MLIR inputs from it.
+
+[coprocessor]
+name = "accel"
+extension = "XAccel"          # RISC-V vendor extension name
+opcode = 0x0b                 # custom-0 major opcode
+units = 4                     # independent coprocessor units
+queue_depth = 16              # instructions each unit can hold before the core stalls
+
+[registers]
+count = 8                     # matrix registers per unit: m0..m7
+rows = 64
+cols = 64
+element = "f32"
+
+[engines]                     # pipelines inside each unit; they overlap
+dma = { bytes_per_cycle = 128 }
+mma = { macs_per_cycle = 1024 }
+
+[host]
+macs_per_cycle = 8            # main core's matmul throughput, for offload decisions
+wait_cycles = 40              # cost of an accel.wait that finds the unit idle
+
+# rd field = unit (2 bits) : matrix register (3 bits) for every instruction.
+# rs1/rs2: "gpr" = a general-purpose register; "mreg" = a matrix register number; "zero" = unused.
+[[instruction]]
+name = "ld"
+summary = "load a 64x64 tile from memory into a matrix register"
+funct3 = 0
+rs1 = "gpr"                   # base address
+rs2 = "gpr"                   # row stride in bytes
+engine = "dma"
+latency = 132                 # 16 KiB / 128 B per cycle + 4
+
+[[instruction]]
+name = "st"
+summary = "store a matrix register to memory"
+funct3 = 1
+rs1 = "gpr"
+rs2 = "gpr"
+engine = "dma"
+latency = 132
+
+[[instruction]]
+name = "zero"
+summary = "set a matrix register to zero"
+funct3 = 2
+rs1 = "zero"
+rs2 = "zero"
+engine = "mma"
+latency = 4
+
+[[instruction]]
+name = "mma"
+summary = "md += ma * mb (64x64x64)"
+funct3 = 3
+rs1 = "mreg"
+rs2 = "mreg"
+engine = "mma"
+latency = 256                 # 64^3 MACs / 1024 per cycle
+
+[[instruction]]
+name = "mov"
+summary = "md = ms"
+funct3 = 4
+rs1 = "mreg"
+rs2 = "zero"
+engine = "mma"
+latency = 16
+
+[[instruction]]
+name = "wait"
+rd = "unit"                   # no matrix register: md field is 0
+summary = "block the core until every queued instruction on the unit has completed"
+funct3 = 7
+rs1 = "zero"
+rs2 = "zero"
+engine = "none"
+latency = 0

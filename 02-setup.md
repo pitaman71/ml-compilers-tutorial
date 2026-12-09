@@ -1,0 +1,173 @@
+# 2. Setup
+
+| Step | Where | Output | Status |
+|---|---|---|---|
+| Homebrew MLIR | Mac | MLIR/LLVM tools in `/usr/local/opt/llvm@22/bin` | Verified (already installed) |
+| Metal shader compiler | Mac | `xcrun metal`, `xcrun metallib` (Xcode 15.4) | Verified (already installed) |
+| SPIRV-Cross | Mac | `spirv-cross` | Not yet run |
+| Downloads | Mac | `llama2.c/`, `stories15M.pt` | Not yet run |
+| Docker x86 container | Docker x86 | Container `mlir` with Python, PyTorch, torch-mlir, cross compilers, QEMU | Not yet run |
+| Docker arm64 container | Docker arm64 | Container `mlir-arm64` with GCC | Not yet run |
+| AWS GPU instance | AWS | g6.xlarge with CUDA, plus MLIR's CUDA runtime library | Not yet run |
+
+## Mac
+
+### Homebrew's MLIR
+
+Homebrew's `llvm@22` (22.1.8) includes MLIR. Apple's Xcode toolchain does not.
+
+```sh
+brew --prefix llvm@22        # → /usr/local/opt/llvm@22, a link to /usr/local/Cellar/llvm@22/22.1.8
+M=/usr/local/opt/llvm@22/bin # used in every Mac command in this tutorial
+```
+
+| What | Where |
+|---|---|
+| Tools (`mlir-opt`, `mlir-translate`, `llc`, `mlir-runner`, …) | `/usr/local/opt/llvm@22/bin` |
+| CMake package | `/usr/local/opt/llvm@22/lib/cmake/mlir` |
+| Headers | `/usr/local/opt/llvm@22/include/mlir` |
+| Libraries | `/usr/local/opt/llvm@22/lib/libMLIR*` |
+
+- Its `llc` includes every code generator this tutorial uses: `x86-64`, `aarch64`/`arm64`, `riscv64`, `nvptx64`,
+  `spirv64`.
+- `mlir-opt --version` reports "Optimized build": a Release build **without assertions**.
+- 22 is one major release behind (23.1.6 is current). Moving to 23 means `brew install llvm@23` and changing the
+  paths.
+
+To build your own dialect project against it (part 10):
+
+```sh
+L=/usr/local/opt/llvm@22
+cmake -G Ninja -S . -B build \
+  -DMLIR_DIR=$L/lib/cmake/mlir -DLLVM_DIR=$L/lib/cmake/llvm \
+  -DCMAKE_C_COMPILER=$L/bin/clang -DCMAKE_CXX_COMPILER=$L/bin/clang++
+```
+
+Point CMake at `llvm@22`, not plain `llvm`, so `brew upgrade` can't replace the LLVM your project was built against,
+and compile with Homebrew's clang, which built the library.
+
+### Metal tools
+
+Xcode 15.4 is installed and includes the Metal shader compiler (`xcrun metal`) and library tool (`xcrun metallib`).
+SPIRV-Cross, which converts SPIR-V to Metal Shading Language, is not installed:
+
+```sh
+brew install spirv-cross
+```
+
+### Downloads
+
+```sh
+mkdir -p /Users/pitaman/sand/llvm/llama-mlir && cd $_
+git clone --depth 1 https://github.com/karpathy/llama2.c
+curl -LO https://huggingface.co/karpathy/tinyllamas/resolve/main/stories15M.pt
+```
+
+## Docker
+
+Docker Desktop 4.24.0 (2023) is installed. Update it first (Docker menu → Check for updates). Docker Desktop shares
+`/Users` with containers by default and includes QEMU, so it can run `linux/arm64` containers on this Intel Mac by
+emulation.
+
+Docker containers can't use the Mac's GPU, so Docker is only used for CPU work here.
+
+### x86 container: PyTorch, torch-mlir, RISC-V
+
+Create it once:
+
+```sh
+# Mac
+docker run -it --name mlir --platform linux/amd64 \
+  -v /Users/pitaman/sand/llvm:/Users/pitaman/sand/llvm \
+  -w /Users/pitaman/sand/llvm/llama-mlir ubuntu:24.04 bash
+
+# Docker x86
+apt update && apt install -y python3-venv git wget gcc gcc-riscv64-linux-gnu qemu-user
+python3 -m venv /opt/venv && . /opt/venv/bin/activate
+pip install --pre torch-mlir sentencepiece \
+  --extra-index-url https://download.pytorch.org/whl/nightly/cpu \
+  -f https://github.com/llvm/torch-mlir-release/releases/expanded_assets/dev-wheels
+```
+
+The Python environment lives in `/opt/venv` inside the container, not in the shared folder, which is slower.
+
+Later sessions reuse the container and everything installed in it:
+
+```sh
+docker start -ai mlir          # Mac
+. /opt/venv/bin/activate       # Docker x86, when using Python
+```
+
+### arm64 container: AArch64 Linux
+
+```sh
+# Mac
+docker run -it --name mlir-arm64 --platform linux/arm64 \
+  -v /Users/pitaman/sand/llvm:/Users/pitaman/sand/llvm \
+  -w /Users/pitaman/sand/llvm/llama-mlir ubuntu:24.04 bash
+
+# Docker arm64
+uname -m                       # → aarch64
+apt update && apt install -y gcc
+```
+
+Every program in this container, including `apt` and `gcc`, runs under QEMU emulation, so it is several times slower
+than native. Later sessions: `docker start -ai mlir-arm64`.
+
+## AWS GPU instance (for part 7)
+
+1. **Quota:** new accounts have a quota of 0 vCPUs for GPU instances. In Service Quotas, request at least 4 vCPUs for
+   "Running On-Demand G and VT instances". Approval can take a day or more.
+2. **Launch** a `g6.xlarge` (one NVIDIA L4, 24 GB; about $0.80/hour in us-east-1) with an AWS Deep Learning Base GPU
+   AMI (Ubuntu), which includes the NVIDIA driver and the CUDA toolkit. Give it 100 GB of disk.
+3. **Check the GPU:** `nvidia-smi` should list an L4.
+4. **Build MLIR's CUDA runtime library** at the same LLVM version as the Mac's `mlir-opt`. Host code generated by
+   MLIR calls functions in this library, and their signatures change between LLVM versions:
+
+   ```sh
+   # AWS
+   sudo apt update && sudo apt install -y cmake ninja-build
+   export PATH=/usr/local/cuda/bin:$PATH
+   git clone --depth 1 --branch llvmorg-22.1.8 https://github.com/llvm/llvm-project.git
+   cmake -G Ninja -S llvm-project/llvm -B llvm-build -DCMAKE_BUILD_TYPE=Release \
+     -DLLVM_ENABLE_PROJECTS=mlir -DLLVM_TARGETS_TO_BUILD="X86;NVPTX" -DMLIR_ENABLE_CUDA_RUNNER=ON
+   ninja -C llvm-build mlir_cuda_runtime     # → llvm-build/lib/libmlir_cuda_runtime.so
+   ```
+
+   This builds only the runtime library, not all of LLVM.
+5. **Stop the instance** when you're not using it. A stopped instance still bills for its disk.
+
+## Optional: your own LLVM + MLIR source build
+
+The Homebrew build is enough for this tutorial. Build from source when you need:
+
+- **Assertions:** errors stop at the exact line instead of crashing later or giving wrong output
+- **Debugging inside MLIR** with a debugger
+- **Changes to the RISC-V backend** for custom instructions
+- **The same LLVM version as torch-mlir**, if `mlir-opt` 22 can't parse its output (part 8)
+
+On this laptop (i9-9880H, 8 cores, 16 GB, about 92 GB free disk):
+
+```sh
+brew install ccache
+git clone --depth 1 https://github.com/llvm/llvm-project.git   # or --branch llvmorg-22.1.8
+
+cmake -G Ninja -S llvm-project/llvm -B build \
+  -DLLVM_ENABLE_PROJECTS="mlir" \
+  -DLLVM_TARGETS_TO_BUILD="X86;AArch64;RISCV;NVPTX;SPIRV" \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DLLVM_ENABLE_ASSERTIONS=ON \
+  -DLLVM_PARALLEL_LINK_JOBS=2 \
+  -DBUILD_SHARED_LIBS=ON \
+  -DLLVM_CCACHE_BUILD=ON
+ninja -C build check-mlir
+```
+
+- `LLVM_TARGETS_TO_BUILD` lists only the targets in this tutorial, which saves time and disk compared with all ~20.
+- `LLVM_PARALLEL_LINK_JOBS=2`: with 16 GB of memory, more parallel links run out of memory and swap.
+- `BUILD_SHARED_LIBS=ON`: smaller disk use and link memory; also needed for MLIR plugins.
+- Add `-DMLIR_INCLUDE_EXAMPLES=ON` to build the Toy tutorial chapters.
+- A Debug build can reach 60–80 GB, too much for the free disk space.
+
+Estimated clean build time (not measured): 2–3 hours, plus 10–20 minutes for `check-mlir`. Run it plugged in and
+kept cool. With ccache, rebuilds after edits take minutes. To switch from Homebrew, set `M=$PWD/build/bin`.
