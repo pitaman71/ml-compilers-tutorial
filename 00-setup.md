@@ -1,4 +1,4 @@
-# 2. Setup
+# 0. Setup
 
 | Step | Where | Output | Status |
 |---|---|---|---|
@@ -34,7 +34,7 @@ M=/usr/local/opt/llvm@22/bin # used in every Mac command in this tutorial
 - 22 is one major release behind (23.1.6 is current). Moving to 23 means `brew install llvm@23` and changing the
   paths.
 
-To build your own dialect project against it (part 10):
+To build your own dialect project against it (chapter 5):
 
 ```sh
 L=/usr/local/opt/llvm@22
@@ -114,7 +114,7 @@ apt update && apt install -y gcc
 Every program in this container, including `apt` and `gcc`, runs under QEMU emulation, so it is several times slower
 than native. Later sessions: `docker start -ai mlir-arm64`.
 
-## AWS GPU instance (for part 7)
+## AWS GPU instance (for lab 2.5c)
 
 1. **Quota:** new accounts have a quota of 0 vCPUs for GPU instances. In Service Quotas, request at least 4 vCPUs for
    "Running On-Demand G and VT instances". Approval can take a day or more.
@@ -144,7 +144,7 @@ The Homebrew build is enough for this tutorial. Build from source when you need:
 - **Assertions:** errors stop at the exact line instead of crashing later or giving wrong output
 - **Debugging inside MLIR** with a debugger
 - **Changes to the RISC-V backend** for custom instructions
-- **The same LLVM version as torch-mlir**, if `mlir-opt` 22 can't parse its output (part 8)
+- **The same LLVM version as torch-mlir**, if `mlir-opt` 22 can't parse its output (lab 2.1a)
 
 On this laptop (i9-9880H, 8 cores, 16 GB, about 92 GB free disk):
 

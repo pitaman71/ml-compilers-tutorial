@@ -1,6 +1,6 @@
-# 10. Next steps
+# 5. Next steps
 
-Each step below replaces or extends a part of the flows in parts 3–9. Check results against the MLP's expected row
+Each step below replaces or extends a part of the flows in the labs of section II. Check results against the MLP's expected row
 or PyTorch's `expected next` each time.
 
 ## Tiling and vectorization with the Transform dialect
@@ -11,20 +11,20 @@ Transform-dialect script, applied with `--transform-interpreter`:
 - **CPU:** tile the matmuls, fuse the elementwise consumers into the tiles, vectorize, lower `vector.contract`.
   Compare the AArch64 and RISC-V code with and without `+sve` / `+v`.
 - **GPU:** tile to `scf.forall` loops mapped to blocks and threads (`transform.gpu.map_forall_to_blocks`,
-  `transform.gpu.map_nested_forall_to_threads`), replacing part 5's one-thread-per-block launches.
+  `transform.gpu.map_nested_forall_to_threads`), replacing lab 2.4b's one-thread-per-block launches.
 
 This is MLIR's counterpart of a TVM or Halide schedule. Reference: `mlir/docs/Tutorials/transform`.
 
 ## Data placement and a GPU runtime
 
-The two missing pieces from [09-llama-targets.md](09-llama-targets.md): a pass that moves weights and buffers into
+The two missing pieces from [2.5d-lab-llama-targets.md](2.5d-lab-llama-targets.md): a pass that moves weights and buffers into
 GPU memory, and the `mgpu*` runtime functions implemented on Metal. Both correspond directly to stages your
 accelerator compiler needs.
 
 ## Your own dialect and passes
 
 Start a separate project from `mlir/examples/standalone`, built against Homebrew's `llvm@22` or your own build (see
-[02-setup.md](02-setup.md)).
+[00-setup.md](00-setup.md)).
 
 - **Your own tool or plugins.** The usual approach is your own `accel-opt` and `accel-translate` tools with your
   dialects linked in, as IREE, CIRCT and Triton do. You can also build them as plugins for upstream `mlir-opt`
@@ -40,7 +40,7 @@ own project and adapt their CMake files.
 
 ## Custom RISC-V instructions
 
-Parts 11–14 work this through for an asynchronous matrix coprocessor, from the machine model to the lowered code. The
+Labs 3.1a–3.3a work this through for an asynchronous matrix coprocessor, from the machine model to the lowered code. The
 summary:
 
 1. **Inline asm with `.insn`:** your lowering emits the custom instructions as raw encodings. No LLVM changes are
@@ -53,7 +53,7 @@ summary:
 LLVM has no plugin interface for adding instructions to an existing target, so step 2 always means patching LLVM.
 
 How the accelerator is organized decides much of the compiler's shape. A separate device with its own memory needs
-partitioning, data movement and a runtime: the GPU flows of parts 5–7 are the model. RISC-V cores with matrix
+partitioning, data movement and a runtime: the GPU flows of labs 2.4b, 2.5b and 2.5c are the model. RISC-V cores with matrix
 instructions put more work into the register model, instruction selection and register allocation: the `arm_sme` /
 `amx` dialects are the model.
 
